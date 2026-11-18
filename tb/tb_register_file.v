@@ -35,6 +35,9 @@ module tb_register_file;
     always #5 clk = ~clk;
 
     initial begin
+        $dumpfile("sim_tb_register_file.vcd");
+        $dumpvars(0, tb_register_file);
+
         $display("=== INICIANDO TESTBENCH DO BANCO DE REGISTRADORES ===");
         clk = 0;
         rst = 1;
@@ -51,27 +54,27 @@ module tb_register_file;
 
         // 2. Escrita no registrador 1 ($at) com valor 0xAAAA_1111
         @(posedge clk);
-        write_reg = 5'd1;
-        write_data = 32'hAAAA_1111;
-        reg_write = 1;
+        write_reg  <= 5'd1;
+        write_data <= 32'hAAAA_1111;
+        reg_write  <= 1'b1;
 
         // 3. Escrita no registrador 2 ($v0) com valor 0xBBBB_2222
         @(posedge clk);
-        write_reg = 5'd2;
-        write_data = 32'hBBBB_2222;
-        reg_write = 1;
+        write_reg  <= 5'd2;
+        write_data <= 32'hBBBB_2222;
+        reg_write  <= 1'b1;
 
         // 4. Teste crítico: Tentativa de escrita no Registrador 0 ($zero)
         @(posedge clk);
-        write_reg = 5'd0;
-        write_data = 32'hFFFF_FFFF; // Não pode ser gravado!
-        reg_write = 1;
+        write_reg  <= 5'd0;
+        write_data <= 32'hFFFF_FFFF; // Não pode ser gravado!
+        reg_write  <= 1'b1;
 
         // 5. Desabilita escrita e testa leitura simultânea de duas portas
         @(posedge clk);
-        reg_write = 0;
-        read_reg1 = 5'd1; // Deve ler 0xAAAA_1111
-        read_reg2 = 5'd2; // Deve ler 0xBBBB_2222
+        reg_write <= 1'b0;
+        read_reg1 <= 5'd1; // Deve ler 0xAAAA_1111
+        read_reg2 <= 5'd2; // Deve ler 0xBBBB_2222
         #5;
 
         if (read_data1 == 32'hAAAA_1111 && read_data2 == 32'hBBBB_2222)
@@ -89,9 +92,9 @@ module tb_register_file;
 
         // 7. Teste de tentativa de escrita com RegWrite desativado
         @(posedge clk);
-        write_reg = 5'd1;
-        write_data = 32'hDEAD_BEEF;
-        reg_write = 0; // Escrita bloqueada
+        write_reg  <= 5'd1;
+        write_data <= 32'hDEAD_BEEF;
+        reg_write  <= 1'b0; // Escrita bloqueada
         @(posedge clk);
         #5;
         read_reg1 = 5'd1;

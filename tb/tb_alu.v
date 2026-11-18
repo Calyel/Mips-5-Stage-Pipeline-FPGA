@@ -3,16 +3,18 @@
 module tb_alu;
 
     parameter DATA_WIDTH = 32;
+    parameter CTRL_WIDTH = 4;
 
     reg  [DATA_WIDTH-1:0] a;
     reg  [DATA_WIDTH-1:0] b;
-    reg  [3:0]            alu_control;
+    reg  [CTRL_WIDTH-1:0] alu_control;
     wire [DATA_WIDTH-1:0] result;
     wire                  zero;
 
     // Instanciação da ALU sob teste (DUT - Device Under Test)
     alu #(
-        .DATA_WIDTH(DATA_WIDTH)
+        .DATA_WIDTH(DATA_WIDTH),
+        .CTRL_WIDTH(CTRL_WIDTH)
     ) dut (
         .a(a),
         .b(b),
@@ -22,6 +24,9 @@ module tb_alu;
     );
 
     initial begin
+        $dumpfile("sim_tb_alu.vcd");
+        $dumpvars(0, tb_alu);
+
         $display("=== INICIANDO TESTBENCH DA ALU ===");
 
         // Teste 1: Operação AND (0000) -> 0x0F0F & 0x00FF = 0x000F
