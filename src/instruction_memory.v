@@ -7,17 +7,23 @@ module instruction_memory #(
     output wire [DATA_WIDTH-1:0] instruction
 );
 
+    localparam INDEX_WIDTH = $clog2(MEM_DEPTH);
+
     reg [DATA_WIDTH-1:0] mem [0:MEM_DEPTH-1];
+    integer i;
 
     initial begin
-        // Programa de teste:
-        // 0x00: addi $t0, $zero, 5  -> 20080005 (usando add com registradores se addi não existir)
-        // Usando Tipo R padrão montado na primeira entrega:
-        // PC 0: add  $t1, $zero, $zero -> 00004820
-        // PC 4: add  $t2, $zero, $zero -> 00005020
-        // PC 8: j 0x00000010 (Jump para o endereço 16 em bytes, target palavra 4) -> 08000004
-        // PC 12: add $t3, $t1, $t2     -> 012A5820 (instrução ignorada pelo jump)
-        // PC 16: add $t4, $zero, $zero -> 00006020 (alvo do jump)
+        for (i = 0; i < MEM_DEPTH; i = i + 1)
+            mem[i] = {DATA_WIDTH{1'b0}};
+
+        // Programa de validação do monociclo com desvio incondicional Jump (j):
+        // PC = 0x00 (word 0): addi $t1, $zero, 15  -> 0x2009000F (ou add $t1, $zero, $zero -> 0x00004820)
+        // Mantendo exatamente a sequência documentada na 2ª Entrega:
+        // PC 0x00 (mem[0]): add $t1, $zero, $zero  -> 0x00004820
+        // PC 0x04 (mem[1]): add $t2, $zero, $zero  -> 0x00005020
+        // PC 0x08 (mem[2]): j 0x00000010 (word 4)  -> 0x08000004
+        // PC 0x0C (mem[3]): add $t3, $t1, $t2      -> 0x012A5820 (instrução ignorada pelo jump)
+        // PC 0x10 (mem[4]): add $t4, $zero, $zero  -> 0x00006020 (alvo do jump)
         mem[0] = 32'h00004820; // add $t1, $zero, $zero
         mem[1] = 32'h00005020; // add $t2, $zero, $zero
         mem[2] = 32'h08000004; // j 0x10 (word address 4)
@@ -25,7 +31,7 @@ module instruction_memory #(
         mem[4] = 32'h00006020; // add $t4, $zero, $zero (endereço alcançado via jump)
     end
 
-    // Alinhamento por palavra de 32 bits (descarta os 2 LSBs do PC)
-    assign instruction = mem[address[ADDR_WIDTH-1:2]];
+    // Alinhamento por palavra de 32 bits (descarta os 2 LSBs do PC e limita à profundidade da memória)
+    assign instruction = mem[address[INDEX_WIDTH+1:2]];
 
 endmodule

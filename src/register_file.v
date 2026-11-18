@@ -13,19 +13,21 @@ module register_file #(
     output wire [DATA_WIDTH-1:0] read_data2
 );
 
-    reg [DATA_WIDTH-1:0] registers [0:31];
+    localparam NUM_REGS = (1 << ADDR_WIDTH);
+
+    reg [DATA_WIDTH-1:0] registers [0:NUM_REGS-1];
     integer k;
 
-    // Leitura assíncrona: registrador 0 sempre retorna 0
-    assign read_data1 = (read_reg1 == 5'd0) ? {DATA_WIDTH{1'b0}} : registers[read_reg1];
-    assign read_data2 = (read_reg2 == 5'd0) ? {DATA_WIDTH{1'b0}} : registers[read_reg2];
+    // Leitura assíncrona: registrador 0 ($zero) sempre retorna 0
+    assign read_data1 = (read_reg1 == {ADDR_WIDTH{1'b0}}) ? {DATA_WIDTH{1'b0}} : registers[read_reg1];
+    assign read_data2 = (read_reg2 == {ADDR_WIDTH{1'b0}}) ? {DATA_WIDTH{1'b0}} : registers[read_reg2];
 
     // Escrita síncrona na subida de clock com reset síncrono
     always @(posedge clk) begin
         if (rst) begin
-            for (k = 0; k < 32; k = k + 1)
+            for (k = 0; k < NUM_REGS; k = k + 1)
                 registers[k] <= {DATA_WIDTH{1'b0}};
-        end else if (reg_write && (write_reg != 5'd0)) begin
+        end else if (reg_write && (write_reg != {ADDR_WIDTH{1'b0}})) begin
             registers[write_reg] <= write_data;
         end
     end
