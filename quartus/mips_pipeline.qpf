@@ -1,0 +1,10 @@
+# ==============================================================================
+# Intel Quartus Prime Project File (.qpf)
+# Projeto: Processador MIPS com Pipeline de 5 Estágios (UFAM)
+# Dispositivo: Cyclone IV E - EP4CE115F29C7 (Terasic DE2-115)
+# ==============================================================================
+
+QUARTUS_VERSION = "18.1"
+DATE = "2026/11/18"
+
+PROJECT_REVISION = "mips_pipeline"

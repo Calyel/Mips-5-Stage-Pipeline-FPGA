@@ -1,5 +1,5 @@
 # ==============================================================================
-# Makefile - Automação de Compilação e Simulação RTL (MIPS Monociclo / Pipeline)
+# Makefile - Automação de Compilação e Simulação RTL (MIPS Monociclo e Pipeline)
 # Ferramentas: Icarus Verilog (iverilog / vvp), GTKWave e ModelSim
 # ==============================================================================
 
@@ -10,22 +10,23 @@ VSIM     ?= vsim
 
 BUILD_DIR := build
 SRC_DIR   := src
+PIPE_DIR  := pipeline
 TB_DIR    := tb
 
-RTL_SRCS  := $(wildcard $(SRC_DIR)/*.v)
+RTL_SRCS  := $(wildcard $(SRC_DIR)/*.v) $(wildcard $(PIPE_DIR)/*.v)
 TB_SRCS   := $(sort $(wildcard $(TB_DIR)/tb_*.v))
 TB_NAMES  := $(basename $(notdir $(TB_SRCS)))
 
-TB        ?= tb_mips_monociclo
+TB        ?= tb_mips_pipeline
 
-.PHONY: all test $(TB_NAMES) wave modelsim clean help
+.PHONY: all test $(TB_NAMES) wave modelsim modelsim_pipeline clean help
 
 all: test
 
 $(BUILD_DIR):
 	@mkdir -p $(BUILD_DIR)
 
-# Executa todos os testbenches do projeto e valida ausência de falhas ([FAIL])
+# Executa todos os testbenches do projeto (Monociclo + Pipeline) e valida 100% [PASS]
 test: $(BUILD_DIR)
 	@echo "=================================================================="
 	@echo " Executando suite completa de Testbenches ($(words $(TB_NAMES)) modulos)"
@@ -51,26 +52,30 @@ test: $(BUILD_DIR)
 		echo "=================================================================="; \
 	fi
 
-# Regra individual para rodar qualquer testbench: make tb_alu, make tb_mips_monociclo, etc.
+# Regra individual para rodar qualquer testbench: make tb_mips_pipeline, make tb_alu, etc.
 $(TB_NAMES): %: $(BUILD_DIR)
 	$(IVERILOG) -g2012 -o $(BUILD_DIR)/$@.vvp $(RTL_SRCS) $(TB_DIR)/$@.v
 	$(VVP) $(BUILD_DIR)/$@.vvp
 
-# Abre formas de onda no GTKWave (ex: make wave TB=tb_mips_monociclo)
+# Abre formas de onda no GTKWave (ex: make wave TB=tb_mips_pipeline)
 wave: $(TB)
 	$(GTKWAVE) sim_$(TB).vcd &
 
-# Executa script no ModelSim
+# Executa scripts no ModelSim
 modelsim:
 	$(VSIM) -do scripts/run_modelsim.do
+
+modelsim_pipeline:
+	$(VSIM) -do scripts/run_modelsim_pipeline.do
 
 clean:
 	rm -rf $(BUILD_DIR) sim_*.vcd *.vcd *.vvp work transcript vsim.wlf
 
 help:
 	@echo "Alvos disponiveis:"
-	@echo "  make test              - Compila e executa todos os 12 testbenches"
-	@echo "  make <nome_do_tb>      - Executa um testbench especifico (ex: make tb_alu)"
+	@echo "  make test              - Compila e executa todos os $(words $(TB_NAMES)) testbenches"
+	@echo "  make <nome_do_tb>      - Executa um testbench especifico (ex: make tb_mips_pipeline)"
 	@echo "  make wave TB=<tb>      - Simula e abre formas de onda no GTKWave"
-	@echo "  make modelsim          - Executa suite via script no ModelSim"
+	@echo "  make modelsim          - Executa suite do Monociclo no ModelSim"
+	@echo "  make modelsim_pipeline - Executa suite do Pipeline de 5 Estagios no ModelSim"
 	@echo "  make clean             - Remove artefatos de simulacao"
