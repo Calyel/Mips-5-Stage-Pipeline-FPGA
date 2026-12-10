@@ -15,6 +15,8 @@ module tb_control_unit;
     wire                    alu_src;
     wire                    reg_write;
     wire                    jump;
+    wire                    branch_ne;
+    wire                    jal;
 
     control_unit #(
         .OPCODE_WIDTH(OPCODE_WIDTH),
@@ -29,7 +31,9 @@ module tb_control_unit;
         .mem_write(mem_write),
         .alu_src(alu_src),
         .reg_write(reg_write),
-        .jump(jump)
+        .jump(jump),
+        .branch_ne(branch_ne),
+        .jal(jal)
     );
 
     initial begin
@@ -95,7 +99,31 @@ module tb_control_unit;
         else
             $display("[FAIL] addi (001000): Sinais incorretos!");
 
-        // 7. Opcode inválido/desconhecido (111111) -> estado seguro (NOP)
+        // 7. bne (opcode = 000101)
+        opcode = 6'b000101;
+        #10;
+        if (branch == 1 && branch_ne == 1 && reg_write == 0 && mem_write == 0 && jump == 0 && alu_op == 2'b01)
+            $display("[PASS] bne (000101): Branch=%b, BranchNE=%b, ALUOp=%b", branch, branch_ne, alu_op);
+        else
+            $display("[FAIL] bne (000101): Sinais incorretos!");
+
+        // 8. addiu (opcode = 001001)
+        opcode = 6'b001001;
+        #10;
+        if (reg_dst == 0 && alu_src == 1 && reg_write == 1 && mem_write == 0 && branch == 0 && alu_op == 2'b00)
+            $display("[PASS] addiu (001001): ALUSrc=%b, RegWrite=%b, ALUOp=%b", alu_src, reg_write, alu_op);
+        else
+            $display("[FAIL] addiu (001001): Sinais incorretos!");
+
+        // 9. jal (opcode = 000011)
+        opcode = 6'b000011;
+        #10;
+        if (jump == 1 && jal == 1 && reg_write == 1 && mem_write == 0 && branch == 0)
+            $display("[PASS] jal (000011): Jump=%b, JAL=%b, RegWrite=%b ($ra <- PC+4)", jump, jal, reg_write);
+        else
+            $display("[FAIL] jal (000011): Sinais incorretos!");
+
+        // 10. Opcode inválido/desconhecido (111111) -> estado seguro (NOP)
         opcode = 6'b111111;
         #10;
         if (reg_write == 0 && mem_write == 0 && branch == 0 && jump == 0)

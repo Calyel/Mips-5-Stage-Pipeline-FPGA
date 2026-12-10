@@ -14,6 +14,8 @@ module tb_register_file;
     reg  [DATA_WIDTH-1:0] write_data;
     wire [DATA_WIDTH-1:0] read_data1;
     wire [DATA_WIDTH-1:0] read_data2;
+    reg  [ADDR_WIDTH-1:0] dbg_reg_addr;
+    wire [DATA_WIDTH-1:0] dbg_reg_data;
 
     // Instanciação do Banco de Registradores sob teste (DUT)
     register_file #(
@@ -28,7 +30,9 @@ module tb_register_file;
         .write_reg(write_reg),
         .write_data(write_data),
         .read_data1(read_data1),
-        .read_data2(read_data2)
+        .read_data2(read_data2),
+        .dbg_reg_addr(dbg_reg_addr),
+        .dbg_reg_data(dbg_reg_data)
     );
 
     // Geração de Clock (período de 10 ns -> 100 MHz)
@@ -46,6 +50,7 @@ module tb_register_file;
         write_data = 0;
         read_reg1 = 0;
         read_reg2 = 0;
+        dbg_reg_addr = 0;
 
         // 1. Aplicação do Reset
         #15;
@@ -103,6 +108,25 @@ module tb_register_file;
             $display("[PASS] RegWrite Inativo: O valor anterior de Reg1 foi preservado.");
         else
             $display("[FAIL] RegWrite Inativo: Escrita não autorizada ocorreu!");
+
+        // 8. Porta de depuracao nao-intrusiva (dbg_reg_addr/dbg_reg_data)
+        dbg_reg_addr = 5'd2;
+        #2;
+        if (dbg_reg_data == 32'hBBBB_2222)
+            $display("[PASS] Porta de Depuracao: rf[2] = %h", dbg_reg_data);
+        else
+            $display("[FAIL] Porta de Depuracao: obtido %h", dbg_reg_data);
+
+        // 9. Reset assincrono zera todos os registradores
+        rst = 1;
+        #2;
+        rst = 0;
+        dbg_reg_addr = 5'd1;
+        #2;
+        if (dbg_reg_data == 32'h0)
+            $display("[PASS] Reset Assincrono: rf[1] zerado.");
+        else
+            $display("[FAIL] Reset Assincrono: rf[1] = %h", dbg_reg_data);
 
         $display("=== FIM DO TESTBENCH DO BANCO DE REGISTRADORES ===");
         $finish;

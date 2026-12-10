@@ -32,7 +32,8 @@ module tb_mips_pipeline;
         .DATA_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH(ADDR_WIDTH),
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH),
-        .FWD_WIDTH(FWD_WIDTH)
+        .FWD_WIDTH(FWD_WIDTH),
+        .INIT_SORT(0)
     ) dut (
         .clk(clk),
         .rst(rst),
@@ -47,7 +48,12 @@ module tb_mips_pipeline;
         .out_stall(out_stall),
         .out_flush(out_flush),
         .out_forward_a(out_forward_a),
-        .out_forward_b(out_forward_b)
+        .out_forward_b(out_forward_b),
+        .dbg_reg_addr(5'd0),
+        .dbg_reg_data(),
+        .dbg_mem_addr(32'd0),
+        .dbg_mem_data(),
+        .dbg_v0(), .dbg_v1(), .dbg_v2(), .dbg_v3(), .dbg_v4()
     );
 
     // Clock de 10 ns (100 MHz)

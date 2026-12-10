@@ -5,7 +5,7 @@ module tb_hazard_detection_unit;
     parameter REG_ADDR_WIDTH = 5;
 
     reg  [REG_ADDR_WIDTH-1:0] id_rs, id_rt, ex_rt;
-    reg                       ex_mem_read, branch_taken, id_jump;
+    reg                       ex_mem_read, branch_taken, id_jump, ex_jr;
     wire                      pc_stall, if_id_stall, if_id_flush, id_ex_flush, ex_mem_flush;
 
     hazard_detection_unit #(
@@ -16,6 +16,7 @@ module tb_hazard_detection_unit;
         .ex_rt(ex_rt),
         .ex_mem_read(ex_mem_read),
         .branch_taken(branch_taken),
+        .ex_jr(ex_jr),
         .id_jump(id_jump),
         .pc_stall(pc_stall),
         .if_id_stall(if_id_stall),
@@ -32,7 +33,7 @@ module tb_hazard_detection_unit;
 
         // 1. Fluxo normal sem conflitos
         id_rs = 5'd8; id_rt = 5'd9; ex_rt = 5'd10;
-        ex_mem_read = 0; branch_taken = 0; id_jump = 0;
+        ex_mem_read = 0; branch_taken = 0; id_jump = 0; ex_jr = 0;
         #10;
         if (!pc_stall && !if_id_stall && !if_id_flush && !id_ex_flush && !ex_mem_flush)
             $display("[PASS] Fluxo Normal: Nenhum stall ou flush ativo.");
@@ -64,6 +65,30 @@ module tb_hazard_detection_unit;
             $display("[PASS] Branch Taken Hazard: Flush completo nos estagios IF/ID, ID/EX e EX/MEM.");
         else
             $display("[FAIL] Branch Taken Hazard: Sinais incorretos!");
+
+        // 5. Jump Register (jr) resolvido em EX
+        branch_taken = 0; id_jump = 0; ex_jr = 1;
+        #10;
+        if (if_id_flush == 1 && id_ex_flush == 1 && ex_mem_flush == 0 && pc_stall == 0)
+            $display("[PASS] JR Hazard (EX): Flush de IF/ID e ID/EX, sem stall.");
+        else
+            $display("[FAIL] JR Hazard (EX): Sinais incorretos!");
+
+        // 6. jr em EX tem prioridade sobre Load-Use em ID (instrução em ID será descartada)
+        ex_jr = 1; ex_mem_read = 1; id_rs = 5'd12; ex_rt = 5'd12;
+        #10;
+        if (pc_stall == 0 && if_id_flush == 1 && id_ex_flush == 1)
+            $display("[PASS] Prioridade JR > Load-Use: sem stall, flush aplicado.");
+        else
+            $display("[FAIL] Prioridade JR > Load-Use: Sinais incorretos!");
+
+        // 7. Load-Use NAO e disparado por instrucao Tipo-J (jal) em ID
+        ex_jr = 0; id_jump = 1; ex_mem_read = 1; id_rs = 5'd12; ex_rt = 5'd12;
+        #10;
+        if (pc_stall == 0 && if_id_flush == 1 && id_ex_flush == 0)
+            $display("[PASS] jal em ID com lw em EX: sem falso Load-Use, apenas flush de IF/ID.");
+        else
+            $display("[FAIL] jal em ID com lw em EX: Sinais incorretos!");
 
         $display("=== FIM DO TESTBENCH DA UNIDADE DE DETECCAO DE HAZARDS ===");
         $finish;

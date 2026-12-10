@@ -82,6 +82,22 @@ module tb_alu_control_unit;
         else
             $display("[FAIL] Tipo-R slt: obtido %b", alu_control);
 
+        // 8. Tipo-R: sll (funct = 000000 -> 1000)
+        alu_op = 2'b10; funct = 6'b000000;
+        #10;
+        if (alu_control == 4'b1000)
+            $display("[PASS] Tipo-R sll (000000): alu_control = %b", alu_control);
+        else
+            $display("[FAIL] Tipo-R sll: obtido %b", alu_control);
+
+        // 9. Tipo-R: jr (funct = 001000 -> 1001)
+        alu_op = 2'b10; funct = 6'b001000;
+        #10;
+        if (alu_control == 4'b1001)
+            $display("[PASS] Tipo-R jr (001000): alu_control = %b", alu_control);
+        else
+            $display("[FAIL] Tipo-R jr: obtido %b", alu_control);
+
         $display("=== FIM DO TESTBENCH DA ALU CONTROL UNIT ===");
         $finish;
     end
