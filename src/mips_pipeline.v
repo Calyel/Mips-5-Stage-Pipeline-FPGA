@@ -10,8 +10,9 @@ module mips_pipeline #(
     parameter ALU_OP_WIDTH   = 2,
     parameter ALU_CTRL_WIDTH = 4,
     parameter FWD_WIDTH      = 2,
-    parameter MEM_DEPTH      = 256,
-    parameter INIT_SORT      = 1
+    parameter MEM_DEPTH          = 256,
+    parameter INIT_SORT          = 1,
+    parameter ENABLE_HAZARD_CTRL = 1
 )(
     input  wire                      clk,
     input  wire                      rst,
@@ -291,6 +292,9 @@ module mips_pipeline #(
     );
 
     // Unidade de Detecção de Hazards (Load-Use Stall e Control Flush para beq, bne, jr, j, jal)
+    // Quando ENABLE_HAZARD_CTRL == 0 (3ª Entrega conceitual sem tratamento), stalls e flushes são desativados.
+    wire raw_pc_stall, raw_if_id_stall, raw_if_id_flush, raw_id_ex_flush, raw_ex_mem_flush;
+
     hazard_detection_unit #(
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
     ) hazard_unit (
@@ -301,12 +305,18 @@ module mips_pipeline #(
         .branch_taken(mem_pc_src_branch),
         .ex_jr(ex_is_jr),
         .id_jump(id_jump),
-        .pc_stall(pc_stall),
-        .if_id_stall(if_id_stall),
-        .if_id_flush(if_id_flush),
-        .id_ex_flush(id_ex_flush),
-        .ex_mem_flush(ex_mem_flush)
+        .pc_stall(raw_pc_stall),
+        .if_id_stall(raw_if_id_stall),
+        .if_id_flush(raw_if_id_flush),
+        .id_ex_flush(raw_id_ex_flush),
+        .ex_mem_flush(raw_ex_mem_flush)
     );
+
+    assign pc_stall     = (ENABLE_HAZARD_CTRL != 0) ? raw_pc_stall     : 1'b0;
+    assign if_id_stall  = (ENABLE_HAZARD_CTRL != 0) ? raw_if_id_stall  : 1'b0;
+    assign if_id_flush  = (ENABLE_HAZARD_CTRL != 0) ? raw_if_id_flush  : 1'b0;
+    assign id_ex_flush  = (ENABLE_HAZARD_CTRL != 0) ? raw_id_ex_flush  : 1'b0;
+    assign ex_mem_flush = (ENABLE_HAZARD_CTRL != 0) ? raw_ex_mem_flush : 1'b0;
 
     // Barreira de Pipeline ID/EX
     id_ex #(
@@ -365,6 +375,8 @@ module mips_pipeline #(
     // =========================================================================
 
     // Unidade de Encaminhamento (Forwarding Unit)
+    wire [FWD_WIDTH-1:0] raw_forward_a, raw_forward_b;
+
     forwarding_unit #(
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH),
         .FWD_WIDTH(FWD_WIDTH)
@@ -375,9 +387,12 @@ module mips_pipeline #(
         .mem_reg_write(mem_reg_write),
         .wb_write_reg(wb_write_reg),
         .wb_reg_write(wb_reg_write),
-        .forward_a(forward_a),
-        .forward_b(forward_b)
+        .forward_a(raw_forward_a),
+        .forward_b(raw_forward_b)
     );
+
+    assign forward_a = (ENABLE_HAZARD_CTRL != 0) ? raw_forward_a : {FWD_WIDTH{1'b0}};
+    assign forward_b = (ENABLE_HAZARD_CTRL != 0) ? raw_forward_b : {FWD_WIDTH{1'b0}};
 
     // Multiplexador 3:1 para encaminhamento do Operando A (rs)
     mux3 #(
