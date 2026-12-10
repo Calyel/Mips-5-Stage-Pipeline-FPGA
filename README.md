@@ -11,7 +11,7 @@ Projeto desenvolvido para a disciplina de **Arquitetura de Sistemas Digitais e L
 
 ## Descrição e Objetivos
 
-O projeto consiste na implementação modular e parametrizada em **Verilog HDL** de um processador **MIPS de 32 bits**, contemplando tanto a arquitetura **Monociclo com suporte a Jump** (2ª Entrega) quanto a arquitetura **Pipeline de 5 Estágios (IF, ID, EX, MEM, WB)** com resolução completa de *hazards* estruturais, de dados (*Forwarding* e *Load-Use Stall*) e de controle (*Branch/Jump Flush*) (3ª Entrega).
+O projeto consiste na implementação modular e parametrizada em **Verilog HDL** de um processador **MIPS de 32 bits**, contemplando tanto a arquitetura **Monociclo com suporte a Jump** (2ª Entrega) quanto a arquitetura **Pipeline de 5 Estágios (IF, ID, EX, MEM, WB)** com resolução completa de *hazards* estruturais, de dados (*Forwarding* e *Load-Use Stall*) e de controle (*Branch/Jump Flush*) (3ª Entrega), e finalmente a **execução completa do Bubble Sort (`sort`/`swap`) no pipeline**, com suporte a `bne`, `jal`, `jr` e `addiu`, embarcada na placa **Terasic DE2-115** (4ª Entrega).
 
 A carga de trabalho de validação é composta pelo algoritmo de ordenação em vetor (`sort` e `swap`), traduzido de C para Assembly MIPS e convertido em código de máquina binário de 32 bits (48 palavras) (1ª Entrega).
 
@@ -34,9 +34,11 @@ A carga de trabalho de validação é composta pelo algoritmo de ordenação em 
 ```text
 ├── assembly/                       # Rotinas Assembly MIPS (1ª Entrega)
 │   ├── sort.asm                    # Programa completo com inicialização, swap e sort
-│   └── swap.asm                    # Procedimento folha swap(int v[], int k)
+│   ├── swap.asm                    # Procedimento folha swap(int v[], int k)
+│   └── sort_hardware.asm           # Programa bare-metal realocado executado no pipeline (4ª Entrega)
 ├── memory/                         # Memória de programa em código de máquina (1ª Entrega)
-│   └── program_binary.txt          # 48 palavras de 32 bits em binário
+│   ├── program_binary.txt          # 48 palavras de 32 bits em binário
+│   └── program_binary_hardware.txt # Binário da versão realocada carregada na ROM (4ª Entrega)
 ├── src/                            # Módulos do Caminho de Dados, Controle e Top-Levels (2ª e 3ª Entregas)
 │   ├── pc.v                        # Registrador do Program Counter (PC)
 │   ├── mux.v                       # Multiplexador 2:1 parametrizável
@@ -46,12 +48,14 @@ A carga de trabalho de validação é composta pelo algoritmo de ordenação em 
 │   ├── shift_left_2.v              # Deslocador lógico à esquerda de 2 bits
 │   ├── alu.v                       # Unidade Lógica e Aritmética (AND, OR, ADD, SUB, SLT, SLL, NOR)
 │   ├── alu_control_unit.v          # Unidade de Controle da ULA
-│   ├── control_unit.v              # Unidade de Controle Principal (Tipo-R, lw, sw, beq, addi, slti, j)
+│   ├── control_unit.v              # Unidade de Controle Principal (Tipo-R, lw, sw, beq, bne, addi, addiu, slti, j, jal)
 │   ├── register_file.v             # Banco de 32 registradores ($zero=0 e bypass interno WB->ID)
 │   ├── instruction_memory.v        # Memória de Instruções (ROM alinhada por palavra)
 │   ├── data_memory.v               # Memória de Dados (RAM síncrona na escrita e combinacional na leitura)
 │   ├── mips_monociclo.v            # Módulo Top-Level do MIPS Monociclo com Jump (2ª Entrega)
-│   └── mips_pipeline.v             # Módulo Top-Level do MIPS Pipeline de 5 Estágios (3ª Entrega)
+│   ├── mips_pipeline.v             # Módulo Top-Level do MIPS Pipeline de 5 Estágios (3ª e 4ª Entregas)
+│   ├── hex_7seg.v                  # Decodificador hexadecimal para display de 7 segmentos (4ª Entrega)
+│   └── mips_de2_115_top.v          # Wrapper de embarque na placa DE2-115 (4ª Entrega)
 ├── pipeline/                       # Barreiras de Estágio e Unidades de Tratamento de Hazards (3ª Entrega)
 │   ├── if_id.v                     # Registrador de barreira IF/ID (com stall e flush)
 │   ├── id_ex.v                     # Registrador de barreira ID/EX (com inserção de bolha/flush)
@@ -59,7 +63,7 @@ A carga de trabalho de validação é composta pelo algoritmo de ordenação em 
 │   ├── mem_wb.v                    # Registrador de barreira MEM/WB
 │   ├── forwarding_unit.v           # Unidade de Encaminhamento (EX/MEM -> EX e MEM/WB -> EX)
 │   └── hazard_detection_unit.v     # Unidade de Detecção de Hazards (Load-Use Stall e Branch/Jump Flush)
-├── tb/                             # Suíte de 20 Testbenches auto-verificáveis ([PASS]/[FAIL])
+├── tb/                             # Suíte de 23 Testbenches auto-verificáveis ([PASS]/[FAIL])
 │   ├── tb_pc.v
 │   ├── tb_mux.v
 │   ├── tb_mux3.v
@@ -79,17 +83,22 @@ A carga de trabalho de validação é composta pelo algoritmo de ordenação em 
 │   ├── tb_mem_wb.v
 │   ├── tb_forwarding_unit.v
 │   ├── tb_hazard_detection_unit.v
-│   └── tb_mips_pipeline.v          # Simulação integrada do MIPS Pipeline de 5 Estágios (3ª Entrega)
+│   ├── tb_mips_pipeline.v          # Simulação integrada do MIPS Pipeline de 5 Estágios (3ª Entrega)
+│   ├── tb_hex_7seg.v               # Decodificador de 7 segmentos (4ª Entrega)
+│   ├── tb_mips_pipeline_sort.v     # Verificação do sort/swap no pipeline (4ª Entrega)
+│   └── tb_mips_de2_115_top.v       # Integração do top-level da DE2-115 (4ª Entrega)
 ├── quartus/                        # Projetos para Intel Quartus Prime 18.1 (DE2-115)
 │   ├── mips_monociclo.qpf / .qsf / .sdc
-│   └── mips_pipeline.qpf  / .qsf / .sdc
+│   ├── mips_pipeline.qpf  / .qsf / .sdc
+│   └── mips_de2_115.qpf   / .qsf / .sdc   # Projeto de embarque completo (4ª Entrega)
 ├── scripts/                        # Scripts de automação para ModelSim
 │   ├── run_modelsim.do             # Simulação automatizada da 2ª Entrega (Monociclo)
-│   └── run_modelsim_pipeline.do    # Simulação automatizada da 3ª Entrega (Pipeline 5 Estágios)
+│   ├── run_modelsim_pipeline.do    # Simulação automatizada da 3ª Entrega (Pipeline 5 Estágios)
+│   └── run_modelsim_sort.do        # Simulação automatizada da 4ª Entrega (sort/swap)
 ├── docs/                           # Relatórios técnicos no formato IEEE
 │   ├── primeiro-relatorio.pdf
 │   └── segundo-relatorio.pdf
-└── Makefile                        # Automação de compilação e execução dos 20 testbenches
+└── Makefile                        # Automação de compilação e execução dos 23 testbenches
 ```
 
 ---
@@ -98,7 +107,7 @@ A carga de trabalho de validação é composta pelo algoritmo de ordenação em 
 
 ### 1. Via Linha de Comando (Icarus Verilog + Make)
 
-Para compilar todos os módulos (`src/` e `pipeline/`) e executar automaticamente os **20 testbenches** em `tb/`:
+Para compilar todos os módulos (`src/` e `pipeline/`) e executar automaticamente os **23 testbenches** em `tb/`:
 
 ```bash
 make test
@@ -109,6 +118,10 @@ Para executar o testbench integrado do pipeline de 5 estágios ou visualizar as 
 ```bash
 make tb_mips_pipeline
 make wave TB=tb_mips_pipeline
+
+# 4ª Entrega: sort/swap no pipeline + top-level da DE2-115
+make sort
+make wave TB=tb_mips_pipeline_sort
 ```
 
 ### 2. Via ModelSim–Intel FPGA Starter Edition
@@ -121,8 +134,27 @@ do scripts/run_modelsim.do
 
 # Para a 3ª Entrega (Pipeline de 5 Estágios):
 do scripts/run_modelsim_pipeline.do
+
+# Para a 4ª Entrega (sort/swap no Pipeline):
+do scripts/run_modelsim_sort.do
 ```
 
 ### 3. Via Intel Quartus Prime Lite
 
 Abra `quartus/mips_monociclo.qpf` (2ª Entrega) ou `quartus/mips_pipeline.qpf` (3ª Entrega) no Quartus Prime (pré-configurados para a FPGA **Cyclone IV E `EP4CE115F29C7`** da placa **Terasic DE2-115**) e execute **Processing -> Start Compilation**.
+
+Para a **4ª Entrega (embarque na placa)**, abra `quartus/mips_de2_115.qpf` (top-level `mips_de2_115_top`, pinagem completa da DE2-115). O passo a passo de compilação, programação via JTAG e demonstração está em [`docs/MANUAL_EMBARQUE_QUARTUS_DE2_115.md`](docs/MANUAL_EMBARQUE_QUARTUS_DE2_115.md).
+
+---
+
+## Resultados da 4ª Entrega (Simulação)
+
+| Métrica | Valor |
+| --- | --- |
+| Vetor | `[5, 4, 3, 2, 1]` → `[1, 2, 3, 4, 5]` |
+| Ciclos até o `halt` | 356 |
+| Chamadas a `swap` (`jal`) / retornos (`jr`) | 10 / 11 |
+| `bne` tomados | 5 |
+| Forwarding EX/MEM / MEM/WB | 80 / 43 ciclos |
+| Load-Use Stalls / Flushes | 20 / 68 |
+| Testbenches | 23/23 com 100% `[PASS]` |

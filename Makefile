@@ -19,7 +19,7 @@ TB_NAMES  := $(basename $(notdir $(TB_SRCS)))
 
 TB        ?= tb_mips_pipeline
 
-.PHONY: all test $(TB_NAMES) wave modelsim modelsim_pipeline clean help
+.PHONY: all test $(TB_NAMES) wave modelsim modelsim_pipeline modelsim_sort sort clean help
 
 all: test
 
@@ -68,6 +68,12 @@ modelsim:
 modelsim_pipeline:
 	$(VSIM) -do scripts/run_modelsim_pipeline.do
 
+modelsim_sort:
+	$(VSIM) -do scripts/run_modelsim_sort.do
+
+# Atalho da 4a Entrega: sort/swap no pipeline + top-level da DE2-115
+sort: tb_mips_pipeline_sort tb_mips_de2_115_top
+
 clean:
 	rm -rf $(BUILD_DIR) sim_*.vcd *.vcd *.vvp work transcript vsim.wlf
 
@@ -78,4 +84,6 @@ help:
 	@echo "  make wave TB=<tb>      - Simula e abre formas de onda no GTKWave"
 	@echo "  make modelsim          - Executa suite do Monociclo no ModelSim"
 	@echo "  make modelsim_pipeline - Executa suite do Pipeline de 5 Estagios no ModelSim"
+	@echo "  make sort              - 4a Entrega: sort/swap no pipeline + top-level DE2-115"
+	@echo "  make modelsim_sort     - Simulacao da 4a Entrega no ModelSim (formas de onda)"
 	@echo "  make clean             - Remove artefatos de simulacao"
