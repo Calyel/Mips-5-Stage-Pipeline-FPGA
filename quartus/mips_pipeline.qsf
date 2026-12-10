@@ -23,11 +23,13 @@ set_global_assignment -name EDA_OUTPUT_DATA_FORMAT "VERILOG HDL" -section_id eda
 # Restrições Temporais (SDC)
 set_global_assignment -name SDC_FILE mips_pipeline.sdc
 
-# Pinagem Básica da Placa Terasic DE2-115 (Clock de 50 MHz e Reset em KEY[0])
+# Pinagem Básica para Síntese Standalone do Núcleo (Clock 50 MHz e Reset ativo-alto em SW[0])
+# Nota: Para embarque físico completo na placa Terasic DE2-115 com displays HEX e LEDs, abra mips_de2_115.qpf
 set_location_assignment PIN_Y2   -to clk
 set_location_assignment PIN_AB28 -to rst
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to clk
 set_instance_assignment -name IO_STANDARD "2.5 V" -to rst
+set_instance_assignment -name VIRTUAL_PIN ON -to dbg_*
 
 # Módulos do Caminho de Dados e Controle (src/)
 set_global_assignment -name VERILOG_FILE ../src/pc.v

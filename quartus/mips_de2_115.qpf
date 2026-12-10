@@ -1,0 +1,7 @@
+# ==============================================================================
+# Intel Quartus Prime Project File (.qpf)
+# Projeto: Processador MIPS Pipeline 5 Estágios Embarcado na Placa DE2-115 (UFAM)
+# ==============================================================================
+
+QUARTUS_VERSION = "18.1"
+PROJECT_REVISION = "mips_de2_115"
