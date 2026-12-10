@@ -10,7 +10,7 @@ module alu_control_unit #(
 
     always @(*) begin
         case (alu_op)
-            2'b00: alu_control = 4'b0010; // Soma (lw / sw / addi)
+            2'b00: alu_control = 4'b0010; // Soma (lw / sw / addi / addiu)
             2'b01: alu_control = 4'b0110; // Subtração (beq / bne)
             2'b11: alu_control = 4'b0111; // Comparação com sinal (slti)
             2'b10: begin                  // Instruções Tipo R
@@ -24,6 +24,7 @@ module alu_control_unit #(
                     6'b100111: alu_control = 4'b1100; // nor
                     6'b101010: alu_control = 4'b0111; // slt
                     6'b000000: alu_control = 4'b1000; // sll
+                    6'b001000: alu_control = 4'b1001; // jr (desvio indireto por registrador rs)
                     default:   alu_control = 4'b0000;
                 endcase
             end

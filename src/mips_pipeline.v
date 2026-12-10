@@ -10,11 +10,12 @@ module mips_pipeline #(
     parameter ALU_OP_WIDTH   = 2,
     parameter ALU_CTRL_WIDTH = 4,
     parameter FWD_WIDTH      = 2,
-    parameter MEM_DEPTH      = 256
+    parameter MEM_DEPTH      = 256,
+    parameter INIT_SORT      = 1
 )(
     input  wire                      clk,
     input  wire                      rst,
-    // Portas de monitoramento/depuração para síntese em FPGA e testbenches
+    // Portas de monitoramento/depuração dos 5 estágios para síntese em FPGA e testbenches
     output wire [ADDR_WIDTH-1:0]     out_if_pc,
     output wire [DATA_WIDTH-1:0]     out_if_instruction,
     output wire [DATA_WIDTH-1:0]     out_id_instruction,
@@ -26,11 +27,23 @@ module mips_pipeline #(
     output wire                      out_stall,
     output wire                      out_flush,
     output wire [FWD_WIDTH-1:0]      out_forward_a,
-    output wire [FWD_WIDTH-1:0]      out_forward_b
+    output wire [FWD_WIDTH-1:0]      out_forward_b,
+    // Portas de inspeção não-intrusiva de registradores e memória de dados (embarque FPGA DE2-115)
+    input  wire [REG_ADDR_WIDTH-1:0] dbg_reg_addr,
+    output wire [DATA_WIDTH-1:0]     dbg_reg_data,
+    input  wire [ADDR_WIDTH-1:0]     dbg_mem_addr,
+    output wire [DATA_WIDTH-1:0]     dbg_mem_data,
+    output wire [DATA_WIDTH-1:0]     dbg_v0,
+    output wire [DATA_WIDTH-1:0]     dbg_v1,
+    output wire [DATA_WIDTH-1:0]     dbg_v2,
+    output wire [DATA_WIDTH-1:0]     dbg_v3,
+    output wire [DATA_WIDTH-1:0]     dbg_v4
 );
 
     localparam [ADDR_WIDTH-1:0]     PC_INCREMENT = {{(ADDR_WIDTH-3){1'b0}}, 3'd4};
     localparam [ALU_CTRL_WIDTH-1:0] ALU_SLL_CTRL = 4'b1000;
+    localparam [ALU_CTRL_WIDTH-1:0] ALU_JR_CTRL  = 4'b1001;
+    localparam [REG_ADDR_WIDTH-1:0] RA_REG_ADDR  = {REG_ADDR_WIDTH{1'b1}}; // Registrador $ra ($31)
 
     // =========================================================================
     // 1. Sinais do Estágio IF (Instruction Fetch)
@@ -39,6 +52,7 @@ module mips_pipeline #(
     wire [ADDR_WIDTH-1:0] if_pc_next;
     wire [ADDR_WIDTH-1:0] if_pc_plus4;
     wire [ADDR_WIDTH-1:0] pc_after_jump;
+    wire [ADDR_WIDTH-1:0] pc_after_jr;
     wire [ADDR_WIDTH-1:0] pc_target;
     wire [DATA_WIDTH-1:0] if_instruction;
 
@@ -56,8 +70,8 @@ module mips_pipeline #(
     wire [IMM_WIDTH-1:0]      id_imm16       = id_instruction[15:0];
     wire [TARGET_WIDTH-1:0]   id_jump_target = id_instruction[25:0];
 
-    wire                      id_reg_dst, id_branch, id_mem_read, id_mem_to_reg;
-    wire                      id_mem_write, id_alu_src, id_reg_write_raw, id_jump;
+    wire                      id_reg_dst, id_branch, id_branch_ne, id_mem_read, id_mem_to_reg;
+    wire                      id_mem_write, id_alu_src, id_reg_write_raw, id_jump, id_jal;
     wire                      id_reg_write;
     wire [ALU_OP_WIDTH-1:0]   id_alu_op;
     wire [DATA_WIDTH-1:0]     id_read_data1, id_read_data2;
@@ -77,8 +91,9 @@ module mips_pipeline #(
     // 4. Sinais do Estágio EX (Execute & Forwarding)
     // =========================================================================
     wire                      ex_reg_write, ex_mem_to_reg;
-    wire                      ex_branch, ex_mem_read, ex_mem_write;
-    wire                      ex_reg_dst, ex_alu_src;
+    wire                      ex_branch, ex_branch_ne, ex_mem_read, ex_mem_write;
+    wire                      ex_reg_dst, ex_alu_src, ex_jal;
+    wire                      ex_reg_write_eff;
     wire [ALU_OP_WIDTH-1:0]   ex_alu_op;
     wire [ADDR_WIDTH-1:0]     ex_pc_plus4;
     wire [DATA_WIDTH-1:0]     ex_read_data1, ex_read_data2;
@@ -93,8 +108,11 @@ module mips_pipeline #(
     wire [DATA_WIDTH-1:0]     ex_alu_in_a, ex_alu_in_b;
     wire [ALU_CTRL_WIDTH-1:0] ex_alu_control;
     wire                      ex_is_sll;
+    wire                      ex_is_jr;
     wire [DATA_WIDTH-1:0]     ex_alu_result;
+    wire [DATA_WIDTH-1:0]     ex_exec_result;
     wire                      ex_alu_zero;
+    wire [REG_ADDR_WIDTH-1:0] ex_write_reg_base;
     wire [REG_ADDR_WIDTH-1:0] ex_write_reg;
     wire [DATA_WIDTH-1:0]     ex_shifted_imm;
     wire [ADDR_WIDTH-1:0]     ex_pc_branch;
@@ -103,12 +121,13 @@ module mips_pipeline #(
     // 5. Sinais do Estágio MEM (Memory Access & Branch Resolution)
     // =========================================================================
     wire                      mem_reg_write, mem_mem_to_reg;
-    wire                      mem_branch, mem_mem_read, mem_mem_write;
+    wire                      mem_branch, mem_branch_ne, mem_mem_read, mem_mem_write;
     wire [ADDR_WIDTH-1:0]     mem_pc_branch;
     wire                      mem_alu_zero;
     wire [DATA_WIDTH-1:0]     mem_alu_result;
     wire [DATA_WIDTH-1:0]     mem_write_data;
     wire [REG_ADDR_WIDTH-1:0] mem_write_reg;
+    wire                      mem_branch_cond;
     wire                      mem_pc_src_branch;
     wire [DATA_WIDTH-1:0]     mem_read_data;
 
@@ -123,9 +142,14 @@ module mips_pipeline #(
 
     // =========================================================================
     // ESTÁGIO 1: IF (Instruction Fetch)
+    // Hierarquia de prioridade do próximo PC por antiguidade da instrução:
+    //   1º (mais antigo) : Branch tomado (beq/bne) resolvido em MEM
+    //   2º               : Jump Register (jr) resolvido em EX com Forwarding
+    //   3º               : Jump incondicional (j/jal) decodificado em ID
+    //   4º (padrão)      : Sequencial (PC + 4) em IF
     // =========================================================================
 
-    // Seleção entre PC+4 e endereço de Jump decodificado em ID
+    // Seleção entre PC+4 e endereço de Jump (j / jal) decodificado em ID
     mux #(
         .DATA_WIDTH(ADDR_WIDTH)
     ) mux_pc_jump (
@@ -135,11 +159,21 @@ module mips_pipeline #(
         .out(pc_after_jump)
     );
 
-    // Seleção prioritária para Branch tomado no estágio MEM
+    // Seleção prioritária para Jump Register (jr rs) resolvido no estágio EX
+    mux #(
+        .DATA_WIDTH(ADDR_WIDTH)
+    ) mux_pc_jr (
+        .in0(pc_after_jump),
+        .in1(ex_forwarded_a),
+        .sel(ex_is_jr),
+        .out(pc_after_jr)
+    );
+
+    // Seleção prioritária para Branch tomado (beq / bne) no estágio MEM
     mux #(
         .DATA_WIDTH(ADDR_WIDTH)
     ) mux_pc_branch (
-        .in0(pc_after_jump),
+        .in0(pc_after_jr),
         .in1(mem_pc_branch),
         .sel(mem_pc_src_branch),
         .out(pc_target)
@@ -178,7 +212,8 @@ module mips_pipeline #(
     instruction_memory #(
         .DATA_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH(ADDR_WIDTH),
-        .MEM_DEPTH(MEM_DEPTH)
+        .MEM_DEPTH(MEM_DEPTH),
+        .INIT_SORT(INIT_SORT)
     ) imem (
         .address(if_pc_current),
         .instruction(if_instruction)
@@ -211,19 +246,21 @@ module mips_pipeline #(
         .opcode(id_opcode),
         .reg_dst(id_reg_dst),
         .branch(id_branch),
+        .branch_ne(id_branch_ne),
         .mem_read(id_mem_read),
         .mem_to_reg(id_mem_to_reg),
         .alu_op(id_alu_op),
         .mem_write(id_mem_write),
         .alu_src(id_alu_src),
         .reg_write(id_reg_write_raw),
-        .jump(id_jump)
+        .jump(id_jump),
+        .jal(id_jal)
     );
 
     // Evita que uma bolha/NOP (32'h00000000) propague sinal reg_write=1
     assign id_reg_write = (id_instruction == {DATA_WIDTH{1'b0}}) ? 1'b0 : id_reg_write_raw;
 
-    // Cálculo do endereço de Jump no estágio ID: { id_pc_plus4[31:28], target[25:0], 2'b00 }
+    // Cálculo do endereço de Jump (j / jal) no estágio ID: { id_pc_plus4[31:28], target[25:0], 2'b00 }
     assign id_pc_jump = {id_pc_plus4[ADDR_WIDTH-1:28], id_jump_target, 2'b00};
 
     // Banco de Registradores (Leitura em ID, Escrita vinda de WB com bypass interno WB->ID)
@@ -239,7 +276,9 @@ module mips_pipeline #(
         .write_reg(wb_write_reg),
         .write_data(wb_write_data),
         .read_data1(id_read_data1),
-        .read_data2(id_read_data2)
+        .read_data2(id_read_data2),
+        .dbg_reg_addr(dbg_reg_addr),
+        .dbg_reg_data(dbg_reg_data)
     );
 
     // Extensor de Sinal (16 -> 32 bits)
@@ -251,7 +290,7 @@ module mips_pipeline #(
         .out(id_sign_ext_imm)
     );
 
-    // Unidade de Detecção de Hazards (Load-Use Stall e Control Flush)
+    // Unidade de Detecção de Hazards (Load-Use Stall e Control Flush para beq, bne, jr, j, jal)
     hazard_detection_unit #(
         .REG_ADDR_WIDTH(REG_ADDR_WIDTH)
     ) hazard_unit (
@@ -260,6 +299,7 @@ module mips_pipeline #(
         .ex_rt(ex_rt),
         .ex_mem_read(ex_mem_read),
         .branch_taken(mem_pc_src_branch),
+        .ex_jr(ex_is_jr),
         .id_jump(id_jump),
         .pc_stall(pc_stall),
         .if_id_stall(if_id_stall),
@@ -283,10 +323,12 @@ module mips_pipeline #(
         .id_reg_write(id_reg_write),
         .id_mem_to_reg(id_mem_to_reg),
         .id_branch(id_branch),
+        .id_branch_ne(id_branch_ne),
         .id_mem_read(id_mem_read),
         .id_mem_write(id_mem_write),
         .id_reg_dst(id_reg_dst),
         .id_alu_src(id_alu_src),
+        .id_jal(id_jal),
         .id_alu_op(id_alu_op),
         .id_pc_plus4(id_pc_plus4),
         .id_read_data1(id_read_data1),
@@ -300,10 +342,12 @@ module mips_pipeline #(
         .ex_reg_write(ex_reg_write),
         .ex_mem_to_reg(ex_mem_to_reg),
         .ex_branch(ex_branch),
+        .ex_branch_ne(ex_branch_ne),
         .ex_mem_read(ex_mem_read),
         .ex_mem_write(ex_mem_write),
         .ex_reg_dst(ex_reg_dst),
         .ex_alu_src(ex_alu_src),
+        .ex_jal(ex_jal),
         .ex_alu_op(ex_alu_op),
         .ex_pc_plus4(ex_pc_plus4),
         .ex_read_data1(ex_read_data1),
@@ -370,9 +414,11 @@ module mips_pipeline #(
         .alu_control(ex_alu_control)
     );
 
-    // Suporte a SLL: quando a operação é sll, o operando A recebe shamt
-    assign ex_is_sll    = (ex_alu_control == ALU_SLL_CTRL);
-    assign ex_shamt_ext = {{(DATA_WIDTH-SHAMT_WIDTH){1'b0}}, ex_shamt};
+    // Decodificação em EX de SLL e JR
+    assign ex_is_sll       = (ex_alu_control == ALU_SLL_CTRL);
+    assign ex_is_jr        = (ex_alu_control == ALU_JR_CTRL);
+    assign ex_reg_write_eff = ex_reg_write & ~ex_is_jr;
+    assign ex_shamt_ext    = {{(DATA_WIDTH-SHAMT_WIDTH){1'b0}}, ex_shamt};
 
     mux #(
         .DATA_WIDTH(DATA_WIDTH)
@@ -405,13 +451,32 @@ module mips_pipeline #(
         .zero(ex_alu_zero)
     );
 
-    // Multiplexador 2:1 para seleção do registrador destino (rt ou rd)
+    // Seleção do valor propagado para EX/MEM (resultado da ALU ou endereço de retorno PC+4 em jal)
+    mux #(
+        .DATA_WIDTH(DATA_WIDTH)
+    ) mux_exec_result (
+        .in0(ex_alu_result),
+        .in1(ex_pc_plus4),
+        .sel(ex_jal),
+        .out(ex_exec_result)
+    );
+
+    // Multiplexador 2:1 para seleção do registrador destino (rt ou rd) e override $ra ($31) em jal
     mux #(
         .DATA_WIDTH(REG_ADDR_WIDTH)
     ) mux_reg_dst (
         .in0(ex_rt),
         .in1(ex_rd),
         .sel(ex_reg_dst),
+        .out(ex_write_reg_base)
+    );
+
+    mux #(
+        .DATA_WIDTH(REG_ADDR_WIDTH)
+    ) mux_reg_jal (
+        .in0(ex_write_reg_base),
+        .in1(RA_REG_ADDR),
+        .sel(ex_jal),
         .out(ex_write_reg)
     );
 
@@ -441,19 +506,21 @@ module mips_pipeline #(
         .clk(clk),
         .rst(rst),
         .flush(ex_mem_flush),
-        .ex_reg_write(ex_reg_write),
+        .ex_reg_write(ex_reg_write_eff),
         .ex_mem_to_reg(ex_mem_to_reg),
         .ex_branch(ex_branch),
+        .ex_branch_ne(ex_branch_ne),
         .ex_mem_read(ex_mem_read),
         .ex_mem_write(ex_mem_write),
         .ex_pc_branch(ex_pc_branch),
         .ex_alu_zero(ex_alu_zero),
-        .ex_alu_result(ex_alu_result),
+        .ex_alu_result(ex_exec_result),
         .ex_write_data(ex_forwarded_b),
         .ex_write_reg(ex_write_reg),
         .mem_reg_write(mem_reg_write),
         .mem_mem_to_reg(mem_mem_to_reg),
         .mem_branch(mem_branch),
+        .mem_branch_ne(mem_branch_ne),
         .mem_mem_read(mem_mem_read),
         .mem_mem_write(mem_mem_write),
         .mem_pc_branch(mem_pc_branch),
@@ -464,23 +531,33 @@ module mips_pipeline #(
     );
 
     // =========================================================================
-    // ESTÁGIO 4: MEM (Memory Access & Branch Decision)
+    // ESTÁGIO 4: MEM (Memory Access & Branch Decision: beq / bne)
     // =========================================================================
 
-    assign mem_pc_src_branch = mem_branch & mem_alu_zero;
+    assign mem_branch_cond   = mem_branch_ne ? ~mem_alu_zero : mem_alu_zero;
+    assign mem_pc_src_branch = mem_branch & mem_branch_cond;
 
     // Memória de Dados
     data_memory #(
         .DATA_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH(ADDR_WIDTH),
-        .MEM_DEPTH(MEM_DEPTH)
+        .MEM_DEPTH(MEM_DEPTH),
+        .INIT_SORT(INIT_SORT)
     ) dmem (
         .clk(clk),
+        .rst(rst),
         .mem_read(mem_mem_read),
         .mem_write(mem_mem_write),
         .address(mem_alu_result),
         .write_data(mem_write_data),
-        .read_data(mem_read_data)
+        .read_data(mem_read_data),
+        .dbg_mem_addr(dbg_mem_addr),
+        .dbg_mem_data(dbg_mem_data),
+        .dbg_v0(dbg_v0),
+        .dbg_v1(dbg_v1),
+        .dbg_v2(dbg_v2),
+        .dbg_v3(dbg_v3),
+        .dbg_v4(dbg_v4)
     );
 
     // Barreira de Pipeline MEM/WB
@@ -521,7 +598,7 @@ module mips_pipeline #(
     assign out_if_pc          = if_pc_current;
     assign out_if_instruction = if_instruction;
     assign out_id_instruction = id_instruction;
-    assign out_ex_alu_result  = ex_alu_result;
+    assign out_ex_alu_result  = ex_exec_result;
     assign out_mem_alu_result = mem_alu_result;
     assign out_wb_write_data  = wb_write_data;
     assign out_wb_write_reg   = wb_write_reg;

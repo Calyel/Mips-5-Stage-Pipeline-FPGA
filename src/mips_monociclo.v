@@ -33,19 +33,20 @@ module mips_monociclo #(
     // =========================================================================
     // 2. Fatiamento da Instrução MIPS
     // =========================================================================
-    wire [DATA_WIDTH-1:0]   instruction;
-    wire [OPCODE_WIDTH-1:0] opcode      = instruction[31:26];
-    wire [REG_ADDR_WIDTH-1:0] rs        = instruction[25:21];
-    wire [REG_ADDR_WIDTH-1:0] rt        = instruction[20:16];
-    wire [REG_ADDR_WIDTH-1:0] rd        = instruction[15:11];
-    wire [FUNCT_WIDTH-1:0]  funct       = instruction[5:0];
-    wire [IMM_WIDTH-1:0]    imm16       = instruction[15:0];
-    wire [TARGET_WIDTH-1:0] jump_target = instruction[25:0];
+    wire [DATA_WIDTH-1:0]     instruction;
+    wire [OPCODE_WIDTH-1:0]   opcode      = instruction[31:26];
+    wire [REG_ADDR_WIDTH-1:0] rs          = instruction[25:21];
+    wire [REG_ADDR_WIDTH-1:0] rt          = instruction[20:16];
+    wire [REG_ADDR_WIDTH-1:0] rd          = instruction[15:11];
+    wire [FUNCT_WIDTH-1:0]    funct       = instruction[5:0];
+    wire [IMM_WIDTH-1:0]      imm16       = instruction[15:0];
+    wire [TARGET_WIDTH-1:0]   jump_target = instruction[25:0];
 
     // =========================================================================
     // 3. Sinais de Controle
     // =========================================================================
-    wire                      reg_dst, branch, mem_read, mem_to_reg, mem_write, alu_src, reg_write, jump;
+    wire                      reg_dst, branch, branch_ne, mem_read, mem_to_reg;
+    wire                      mem_write, alu_src, reg_write, jump, jal;
     wire [ALU_OP_WIDTH-1:0]   alu_op;
     wire [ALU_CTRL_WIDTH-1:0] alu_control;
     wire                      alu_zero;
@@ -63,11 +64,15 @@ module mips_monociclo #(
     wire [DATA_WIDTH-1:0]     mem_read_data;
     wire [DATA_WIDTH-1:0]     reg_write_data;
 
+    // Fios auxiliares para portas de inspeção não utilizadas no topo monociclo
+    wire [DATA_WIDTH-1:0]     unused_dbg_reg_data;
+    wire [DATA_WIDTH-1:0]     unused_dbg_mem_data;
+    wire [DATA_WIDTH-1:0]     unused_v0, unused_v1, unused_v2, unused_v3, unused_v4;
+
     // =========================================================================
     // 5. Estágio de Busca de Instrução (IF) e Lógica de Próximo PC
     // =========================================================================
 
-    // Registrador do Program Counter (PC)
     pc #(
         .ADDR_WIDTH(ADDR_WIDTH)
     ) pc_reg (
@@ -77,7 +82,6 @@ module mips_monociclo #(
         .pc_out(pc_current)
     );
 
-    // Somador para PC + 4
     adder #(
         .DATA_WIDTH(ADDR_WIDTH)
     ) adder_pc_plus4 (
@@ -86,11 +90,11 @@ module mips_monociclo #(
         .y(pc_plus4)
     );
 
-    // Memória de Instruções
     instruction_memory #(
         .DATA_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH(ADDR_WIDTH),
-        .MEM_DEPTH(MEM_DEPTH)
+        .MEM_DEPTH(MEM_DEPTH),
+        .INIT_SORT(0)
     ) imem (
         .address(pc_current),
         .instruction(instruction)
@@ -100,7 +104,6 @@ module mips_monociclo #(
     // 6. Estágio de Decodificação, Controle e Leitura de Registradores (ID)
     // =========================================================================
 
-    // Unidade de Controle Principal
     control_unit #(
         .OPCODE_WIDTH(OPCODE_WIDTH),
         .ALU_OP_WIDTH(ALU_OP_WIDTH)
@@ -108,16 +111,17 @@ module mips_monociclo #(
         .opcode(opcode),
         .reg_dst(reg_dst),
         .branch(branch),
+        .branch_ne(branch_ne),
         .mem_read(mem_read),
         .mem_to_reg(mem_to_reg),
         .alu_op(alu_op),
         .mem_write(mem_write),
         .alu_src(alu_src),
         .reg_write(reg_write),
-        .jump(jump)
+        .jump(jump),
+        .jal(jal)
     );
 
-    // Multiplexador de seleção do registrador destino (rt ou rd)
     mux #(
         .DATA_WIDTH(REG_ADDR_WIDTH)
     ) mux_reg_dst (
@@ -127,7 +131,6 @@ module mips_monociclo #(
         .out(write_reg)
     );
 
-    // Banco de Registradores
     register_file #(
         .DATA_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH(REG_ADDR_WIDTH)
@@ -140,10 +143,11 @@ module mips_monociclo #(
         .write_reg(write_reg),
         .write_data(reg_write_data),
         .read_data1(read_data1),
-        .read_data2(read_data2)
+        .read_data2(read_data2),
+        .dbg_reg_addr({REG_ADDR_WIDTH{1'b0}}),
+        .dbg_reg_data(unused_dbg_reg_data)
     );
 
-    // Extensor de Sinal (16 bits -> 32 bits)
     sign_extender #(
         .IN_WIDTH(IMM_WIDTH),
         .OUT_WIDTH(DATA_WIDTH)
@@ -156,7 +160,6 @@ module mips_monociclo #(
     // 7. Estágio de Execução e Cálculo de Endereços de Desvio/Salto (EX)
     // =========================================================================
 
-    // Unidade de Controle da ALU
     alu_control_unit #(
         .ALU_OP_WIDTH(ALU_OP_WIDTH),
         .FUNCT_WIDTH(FUNCT_WIDTH),
@@ -167,7 +170,6 @@ module mips_monociclo #(
         .alu_control(alu_control)
     );
 
-    // Multiplexador do segundo operando da ALU (read_data2 vs sign_ext_imm)
     mux #(
         .DATA_WIDTH(DATA_WIDTH)
     ) mux_alu_src (
@@ -177,7 +179,6 @@ module mips_monociclo #(
         .out(alu_src_b)
     );
 
-    // Unidade Lógica e Aritmética (ALU)
     alu #(
         .DATA_WIDTH(DATA_WIDTH),
         .CTRL_WIDTH(ALU_CTRL_WIDTH)
@@ -189,7 +190,6 @@ module mips_monociclo #(
         .zero(alu_zero)
     );
 
-    // Deslocador à esquerda de 2 bits para o offset de Branch
     shift_left_2 #(
         .DATA_WIDTH(DATA_WIDTH),
         .SHIFT_AMOUNT(2)
@@ -198,7 +198,6 @@ module mips_monociclo #(
         .out(shifted_imm)
     );
 
-    // Somador de endereço de Branch: PC + 4 + (sign_ext_imm << 2)
     adder #(
         .DATA_WIDTH(ADDR_WIDTH)
     ) adder_branch (
@@ -207,13 +206,10 @@ module mips_monociclo #(
         .y(pc_branch)
     );
 
-    // Endereço de Jump: { (PC+4)[31:28], target[25:0], 2'b00 }
     assign pc_jump = {pc_plus4[ADDR_WIDTH-1:28], jump_target, 2'b00};
 
-    // Seleção de desvio condicional (Branch AND Zero)
-    assign pc_src_branch = branch & alu_zero;
+    assign pc_src_branch = branch & (branch_ne ? ~alu_zero : alu_zero);
 
-    // Multiplexador de Branch (PC + 4 vs PC_Branch)
     mux #(
         .DATA_WIDTH(ADDR_WIDTH)
     ) mux_branch (
@@ -223,7 +219,6 @@ module mips_monociclo #(
         .out(pc_branch_candidate)
     );
 
-    // Multiplexador de Jump (Saída do Mux de Branch vs PC_Jump)
     mux #(
         .DATA_WIDTH(ADDR_WIDTH)
     ) mux_jump (
@@ -237,21 +232,28 @@ module mips_monociclo #(
     // 8. Estágio de Acesso à Memória de Dados (MEM) e Escrita (WB)
     // =========================================================================
 
-    // Memória de Dados
     data_memory #(
         .DATA_WIDTH(DATA_WIDTH),
         .ADDR_WIDTH(ADDR_WIDTH),
-        .MEM_DEPTH(MEM_DEPTH)
+        .MEM_DEPTH(MEM_DEPTH),
+        .INIT_SORT(0)
     ) dmem (
         .clk(clk),
+        .rst(rst),
         .mem_read(mem_read),
         .mem_write(mem_write),
         .address(alu_result),
         .write_data(read_data2),
-        .read_data(mem_read_data)
+        .read_data(mem_read_data),
+        .dbg_mem_addr({ADDR_WIDTH{1'b0}}),
+        .dbg_mem_data(unused_dbg_mem_data),
+        .dbg_v0(unused_v0),
+        .dbg_v1(unused_v1),
+        .dbg_v2(unused_v2),
+        .dbg_v3(unused_v3),
+        .dbg_v4(unused_v4)
     );
 
-    // Multiplexador de Write-Back (Resultado da ALU vs Dado da Memória)
     mux #(
         .DATA_WIDTH(DATA_WIDTH)
     ) mux_mem_to_reg (

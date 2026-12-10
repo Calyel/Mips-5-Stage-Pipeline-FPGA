@@ -10,6 +10,7 @@ module ex_mem #(
     input  wire                      ex_reg_write,
     input  wire                      ex_mem_to_reg,
     input  wire                      ex_branch,
+    input  wire                      ex_branch_ne,
     input  wire                      ex_mem_read,
     input  wire                      ex_mem_write,
     // Barramentos de dados e endereços de entrada (estágio EX)
@@ -22,6 +23,7 @@ module ex_mem #(
     output reg                       mem_reg_write,
     output reg                       mem_mem_to_reg,
     output reg                       mem_branch,
+    output reg                       mem_branch_ne,
     output reg                       mem_mem_read,
     output reg                       mem_mem_write,
     // Barramentos de dados e endereços de saída (estágio MEM)
@@ -38,6 +40,7 @@ module ex_mem #(
             mem_reg_write  <= 1'b0;
             mem_mem_to_reg <= 1'b0;
             mem_branch     <= 1'b0;
+            mem_branch_ne  <= 1'b0;
             mem_mem_read   <= 1'b0;
             mem_mem_write  <= 1'b0;
             mem_pc_branch  <= {ADDR_WIDTH{1'b0}};
@@ -49,6 +52,7 @@ module ex_mem #(
             mem_reg_write  <= 1'b0;
             mem_mem_to_reg <= 1'b0;
             mem_branch     <= 1'b0;
+            mem_branch_ne  <= 1'b0;
             mem_mem_read   <= 1'b0;
             mem_mem_write  <= 1'b0;
             mem_pc_branch  <= {ADDR_WIDTH{1'b0}};
@@ -60,6 +64,7 @@ module ex_mem #(
             mem_reg_write  <= ex_reg_write;
             mem_mem_to_reg <= ex_mem_to_reg;
             mem_branch     <= ex_branch;
+            mem_branch_ne  <= ex_branch_ne;
             mem_mem_read   <= ex_mem_read;
             mem_mem_write  <= ex_mem_write;
             mem_pc_branch  <= ex_pc_branch;
