@@ -10,7 +10,10 @@ module register_file #(
     input  wire [ADDR_WIDTH-1:0] write_reg,
     input  wire [DATA_WIDTH-1:0] write_data,
     output wire [DATA_WIDTH-1:0] read_data1,
-    output wire [DATA_WIDTH-1:0] read_data2
+    output wire [DATA_WIDTH-1:0] read_data2,
+    // Porta auxiliar não-intrusiva para inspeção em FPGA / testbench
+    input  wire [ADDR_WIDTH-1:0] dbg_reg_addr,
+    output wire [DATA_WIDTH-1:0] dbg_reg_data
 );
 
     localparam NUM_REGS = (1 << ADDR_WIDTH);
@@ -30,8 +33,11 @@ module register_file #(
                         (reg_write && (write_reg == read_reg2)) ? write_data :
                         registers[read_reg2];
 
-    // Escrita síncrona na subida de clock com reset síncrono
-    always @(posedge clk) begin
+    assign dbg_reg_data = (dbg_reg_addr == ZERO_REG) ? {DATA_WIDTH{1'b0}} :
+                          registers[dbg_reg_addr];
+
+    // Escrita síncrona na borda de subida do clock com reset assíncrono
+    always @(posedge clk or posedge rst) begin
         if (rst) begin
             for (k = 0; k < NUM_REGS; k = k + 1)
                 registers[k] <= {DATA_WIDTH{1'b0}};
